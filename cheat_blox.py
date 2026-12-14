@@ -30,13 +30,20 @@ def clear():
 
 def splash():
     clear()
-    print("FREE TOOLS")
-    print("----------")
-    for label in ("moduller", "ag", "hazir"):
-        sys.stdout.write(f"\r[{label:<8}] yukleniyor...")
+    print(">> SYS_INIT // FREE_TOOLS_DAEMON")
+    print("-----------------------------------")
+    frames = [
+        "[CORE  ] loading modules...",
+        "[NET   ] binding discord api v9...",
+        "[CRYPTO] encoding super_properties...",
+        "[READY ] daemon online.",
+    ]
+    for line in frames:
+        sys.stdout.write(f"\r{line:<42}")
         sys.stdout.flush()
-        time.sleep(0.15)
-    print("\r[hazir   ] tamam.       \n")
+        time.sleep(0.14)
+        print()
+    print()
 
 
 def load_tokens() -> list[dict]:
@@ -121,11 +128,11 @@ async def check_token(token: str):
 
 def add_token():
     while True:
-        tok = input("\nToken: ").strip()
-        print("Kontrol ediliyor...")
+        tok = input("\n[AUTH] Token: ").strip()
+        print("[AUTH] Verifying session...")
         ok, tag, uid, err = asyncio.run(check_token(tok))
         if not ok:
-            print(f"Hata: {err}")
+            print(f"[ERR ] {err}")
             continue
 
         tokens = load_tokens()
@@ -134,56 +141,56 @@ def add_token():
                 item["token"] = tok
                 item["label"] = tag
                 save_tokens(tokens)
-                print(f"Guncellendi: {tag}")
+                print(f"[OK  ] Updated node: {tag}")
                 return
 
         tokens.append({"label": tag, "user_id": uid, "token": tok})
         save_tokens(tokens)
-        print(f"Kaydedildi: {tag}")
+        print(f"[OK  ] Registered node: {tag}")
         return
 
 
 def remove_token():
     tokens = load_tokens()
     if not tokens:
-        print("\nKayitli token yok.")
+        print("\n[INFO] No stored tokens.")
         return
 
-    print("\nHesaplar:")
+    print("\n[NODES]")
     for i, item in enumerate(tokens, 1):
-        print(f"  {i}) {item.get('label', 'Hesap')}")
-    print("  0) Iptal")
+        print(f"  [{i}] {item.get('label', 'Account')}")
+    print("  [0] Cancel")
 
-    sel = input("Silinecek no: ").strip()
+    sel = input("Target index: ").strip()
     if sel == "0":
         return
     if not sel.isdigit() or not (1 <= int(sel) <= len(tokens)):
-        print("Gecersiz secim.")
+        print("[ERR ] Invalid selection.")
         return
 
     removed = tokens.pop(int(sel) - 1)
     save_tokens(tokens)
-    print(f"Silindi: {removed.get('label', 'Hesap')}")
+    print(f"[OK  ] Purged: {removed.get('label', 'Account')}")
 
 
 def pick_token() -> str | None:
     tokens = load_tokens()
     if not tokens:
-        print("\nKayitli token yok. Once 4 ile token ekleyin.")
+        print("\n[INFO] No stored tokens. Use [4] to add one.")
         return None
     if len(tokens) == 1:
-        print(f"\nHesap: {tokens[0].get('label')}")
+        print(f"\n[NODE] {tokens[0].get('label')}")
         return tokens[0]["token"]
 
-    print("\nHesap sec:")
+    print("\n[SELECT NODE]")
     for i, item in enumerate(tokens, 1):
-        print(f"  {i}) {item.get('label', 'Hesap')}")
+        print(f"  [{i}] {item.get('label', 'Account')}")
 
     while True:
-        sel = input("No: ").strip()
+        sel = input("Index: ").strip()
         if sel.isdigit() and 1 <= int(sel) <= len(tokens):
             return tokens[int(sel) - 1]["token"]
-        print("Gecersiz secim.")
+        print("[ERR ] Invalid selection.")
 
 
 async def get_guild(client: discord.Client, gid: int):
@@ -217,7 +224,7 @@ async def get_emojis(guild: discord.Guild):
 
 
 async def wipe_target(target: discord.Guild):
-    print("\nHedef sunucu temizleniyor...")
+    print("\n[WIPE] Purging target guild...")
     channels = await get_channels(target)
     non_cats = [c for c in channels if not isinstance(c, discord.CategoryChannel)]
     cats = [c for c in channels if isinstance(c, discord.CategoryChannel)]
@@ -225,28 +232,28 @@ async def wipe_target(target: discord.Guild):
     for c in non_cats:
         name = clean_str(getattr(c, "name", None), f"ch-{c.id}")
         try:
-            await c.delete(reason="Sunucu kopyalama temizlik")
-            print(f"  - silindi: {name}")
+            await c.delete(reason="Guild clone cleanup")
+            print(f"  [-] del ch: {name}")
         except Exception as exc:
-            print(f"  ! atlandi ({name}): {exc}")
+            print(f"  [!] skip ({name}): {exc}")
         await delay(0.35, 0.75)
 
     for c in cats:
         name = clean_str(getattr(c, "name", None), f"cat-{c.id}")
         try:
-            await c.delete(reason="Sunucu kopyalama kategori temizlik")
-            print(f"  - kategori silindi: {name}")
+            await c.delete(reason="Guild clone category cleanup")
+            print(f"  [-] del cat: {name}")
         except Exception as exc:
-            print(f"  ! atlandi ({name}): {exc}")
+            print(f"  [!] skip ({name}): {exc}")
         await delay(0.35, 0.75)
 
     emojis = await get_emojis(target)
     for em in emojis:
         try:
-            await em.delete(reason="Sunucu kopyalama emoji temizlik")
-            print(f"  - emoji silindi: :{em.name}:")
+            await em.delete(reason="Guild clone emoji cleanup")
+            print(f"  [-] del emoji: :{em.name}:")
         except Exception as exc:
-            print(f"  ! emoji atlandi: {exc}")
+            print(f"  [!] skip emoji: {exc}")
         await delay(0.35, 0.7)
 
 
@@ -255,7 +262,7 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
     dst = await get_guild(client, dst_id)
 
     if src is None or dst is None:
-        print("Hata: Sunucu bulunamadi veya erisim yok.")
+        print("[ERR ] Guild unreachable or invalid ID.")
         return
 
     me = dst.me
@@ -266,16 +273,16 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
             me = None
 
     if me is None or not can_manage_guild(me):
-        print("Hata: Hedef sunucuda gerekli yetki yok.")
+        print("[ERR ] Missing guild permissions on target.")
         return
 
     src_channels = await get_channels(src)
     if not src_channels:
-        print("Hata: Kaynak sunucuda kanal okunamadi.")
+        print("[ERR ] Failed to read source channels.")
         return
 
     await wipe_target(dst)
-    print(f"\nAktarim: {src.name} -> {dst.name}")
+    print(f"\n[CLONE] {src.name} ==> {dst.name}")
 
     cats = sorted(
         [c for c in src_channels if isinstance(c, discord.CategoryChannel)],
@@ -284,17 +291,17 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
     cat_map = {}
 
     for idx, cat in enumerate(cats, 1):
-        cname = clean_str(getattr(cat, "name", None), f"kategori-{idx}")
+        cname = clean_str(getattr(cat, "name", None), f"cat-{idx}")
         try:
             created = await dst.create_category(
                 name=cname,
                 position=getattr(cat, "position", idx - 1),
-                reason="Sunucu kopyalama",
+                reason="Guild clone",
             )
             cat_map[cat.id] = created
-            print(f"  + kategori: {cname}")
+            print(f"  [+] cat: {cname}")
         except Exception as exc:
-            print(f"  ! kategori hatasi ({cname}): {exc}")
+            print(f"  [!] cat err ({cname}): {exc}")
         await delay(0.45, 0.95)
 
     others = sorted(
@@ -303,7 +310,7 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
     )
 
     for idx, ch in enumerate(others, 1):
-        ch_name = clean_str(getattr(ch, "name", None), f"kanal-{idx}")
+        ch_name = clean_str(getattr(ch, "name", None), f"ch-{idx}")
         parent = cat_map.get(getattr(ch, "category_id", None))
         pos = getattr(ch, "position", idx - 1)
 
@@ -316,9 +323,9 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
                     topic=getattr(ch, "topic", None),
                     slowmode_delay=getattr(ch, "slowmode_delay", 0) or 0,
                     nsfw=bool(getattr(ch, "nsfw", False)),
-                    reason="Sunucu kopyalama",
+                    reason="Guild clone",
                 )
-                print(f"  # {ch_name}")
+                print(f"  [+] #{ch_name}")
             elif isinstance(ch, discord.VoiceChannel):
                 br = min(getattr(ch, "bitrate", 64000) or 64000, dst.bitrate_limit)
                 await dst.create_voice_channel(
@@ -327,9 +334,9 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
                     position=pos,
                     bitrate=br,
                     user_limit=getattr(ch, "user_limit", 0) or 0,
-                    reason="Sunucu kopyalama",
+                    reason="Guild clone",
                 )
-                print(f"  s {ch_name}")
+                print(f"  [+] ~{ch_name}")
             elif isinstance(ch, discord.ForumChannel) and hasattr(dst, "create_forum"):
                 await dst.create_forum(
                     name=ch_name,
@@ -338,33 +345,33 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
                     topic=getattr(ch, "topic", None),
                     nsfw=bool(getattr(ch, "nsfw", False)),
                     slowmode_delay=getattr(ch, "slowmode_delay", 0) or 0,
-                    reason="Sunucu kopyalama",
+                    reason="Guild clone",
                 )
-                print(f"  f {ch_name}")
+                print(f"  [+] %{ch_name}")
             elif isinstance(ch, discord.StageChannel) and hasattr(dst, "create_stage_channel"):
                 await dst.create_stage_channel(
                     name=ch_name,
                     category=parent,
                     position=pos,
                     topic=getattr(ch, "topic", None),
-                    reason="Sunucu kopyalama",
+                    reason="Guild clone",
                 )
-                print(f"  y {ch_name}")
+                print(f"  [+] @{ch_name}")
             else:
                 await dst.create_text_channel(
                     name=ch_name,
                     category=parent,
                     position=pos,
-                    reason="Sunucu kopyalama",
+                    reason="Guild clone",
                 )
-                print(f"  # {ch_name}")
+                print(f"  [+] #{ch_name}")
         except Exception as exc:
-            print(f"  ! atlandi ({ch_name}): {exc}")
+            print(f"  [!] skip ({ch_name}): {exc}")
 
         await delay(0.45, 0.95)
 
     emojis = await get_emojis(src)
-    print(f"\nEmojiler ({len(emojis)}):")
+    print(f"\n[EMOJIS] count={len(emojis)}")
     for idx, em in enumerate(emojis, 1):
         ename = clean_str(getattr(em, "name", None), f"emoji_{idx}", 32)
         try:
@@ -372,14 +379,14 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
             await dst.create_custom_emoji(
                 name=ename,
                 image=raw_img,
-                reason="Emoji kopyalama",
+                reason="Emoji clone",
             )
-            print(f"  + :{ename}:")
+            print(f"  [+] :{ename}:")
         except Exception as exc:
-            print(f"  ! :{ename}: ({exc})")
+            print(f"  [!] :{ename}: ({exc})")
         await delay(0.55, 1.1)
 
-    print("\nTamamlandi.")
+    print("\n[DONE] Clone sequence complete.")
 
 
 async def run_copy(token: str, src_id: int, dst_id: int):
@@ -395,19 +402,40 @@ async def run_copy(token: str, src_id: int, dst_id: int):
     await client.start(token)
 
 
+async def enroll_quest(session: aiohttp.ClientSession, qid: str):
+    payloads = [
+        {"location": "quest_home"},
+        {"location": "quest_badge"},
+        {"location": "gift_inventory"},
+        {},
+    ]
+    last_status = None
+    last_body = ""
+    for payload in payloads:
+        async with session.post(f"{DISCORD_API}/quests/{qid}/enroll", json=payload) as er:
+            last_status = er.status
+            if er.status in (200, 201, 204):
+                return True, er.status, ""
+            last_body = await er.text()
+            if er.status != 400:
+                break
+        await delay(0.35, 0.7)
+    return False, last_status, last_body
+
+
 async def run_orbs(token: str):
     headers = discord_headers(token)
     async with aiohttp.ClientSession(headers=headers) as session:
         async with session.get(f"{DISCORD_API}/quests/@me") as r:
             if r.status != 200:
                 body = await r.text()
-                print(f"Gorev listesi alinamadi (HTTP {r.status}): {body[:160]}")
+                print(f"[ERR ] /quests/@me HTTP {r.status}: {body[:160]}")
                 return
             data = await r.json()
 
         quests = data.get("quests") if isinstance(data, dict) else data
         if not isinstance(quests, list) or not quests:
-            print("Aktif gorev bulunamadi.")
+            print("[INFO] No quests found.")
             return
 
         for q in quests:
@@ -420,18 +448,17 @@ async def run_orbs(token: str):
             )
             status = q.get("user_status") or {}
             if status.get("completed_at"):
-                print(f"[tamam] {title}")
+                print(f"[DONE] {title}")
                 continue
 
-            print(f"\n[gorev] {title} ({qid})")
+            print(f"\n[QUEST] {title} :: {qid}")
             if not status.get("enrolled_at"):
-                async with session.post(f"{DISCORD_API}/quests/{qid}/enroll", json={}) as er:
-                    if er.status in (200, 201, 204):
-                        print("  kabul edildi")
-                    else:
-                        err_txt = await er.text()
-                        print(f"  kabul hatasi ({er.status}): {err_txt[:120]}")
-                        continue
+                ok, st_code, err_txt = await enroll_quest(session, str(qid))
+                if ok:
+                    print("  [+] enrolled")
+                else:
+                    print(f"  [!] enroll_fail ({st_code}): {err_txt[:120]}")
+                    continue
                 await delay(0.9, 1.6)
 
             tasks = ((cfg.get("task_config") or {}).get("tasks")) or {}
@@ -446,7 +473,7 @@ async def run_orbs(token: str):
                 target_sec = int(tcfg.get("target", 60))
                 prog_map = status.get("progress") or {}
                 cur_sec = float(((prog_map.get(tkey) or {}).get("value")) or 0)
-                print(f"  video ilerleme: {int(cur_sec)}/{target_sec}s")
+                print(f"  [*] video_stream: {int(cur_sec)}/{target_sec}s")
                 while cur_sec < target_sec:
                     cur_sec = min(float(target_sec), cur_sec + random.uniform(7.0, 13.0))
                     async with session.post(
@@ -455,13 +482,16 @@ async def run_orbs(token: str):
                     ) as pr:
                         if pr.status not in (200, 204):
                             ptxt = await pr.text()
-                            print(f"  ilerleme yaniti ({pr.status}): {ptxt[:120]}")
+                            print(f"  [!] progress_err ({pr.status}): {ptxt[:120]}")
                             break
-                    print(f"  -> {int(cur_sec)}/{target_sec}s")
+                    bar_len = 20
+                    filled = int((cur_sec / max(1, target_sec)) * bar_len)
+                    bar = "#" * filled + "-" * (bar_len - filled)
+                    print(f"  [{bar}] {int(cur_sec)}/{target_sec}s")
                     await delay(3.2, 5.5)
             else:
-                task_names = ", ".join(tasks.keys()) if tasks else "bilinmiyor"
-                print(f"  atlandi: gorev tipi ({task_names}) Termux uzerinden tamamlanamiyor.")
+                task_names = ", ".join(tasks.keys()) if tasks else "unknown"
+                print(f"  [!] bypass_skip: task_type=({task_names}) unsupported in Termux")
 
 
 async def keep_online(token: str, mode: str):
@@ -472,9 +502,10 @@ async def keep_online(token: str, mode: str):
     @client.event
     async def on_ready():
         clear()
-        print(f"Aktif: {client.user}")
-        print(f"Durum: {st.name}")
-        print("Cikmak icin CTRL+C\n")
+        print(">> PRESENCE_DAEMON_ACTIVE")
+        print(f"NODE   : {client.user}")
+        print(f"STATE  : {st.name.upper()}")
+        print("ABORT  : CTRL+C\n")
 
     try:
         await client.start(token)
@@ -486,13 +517,17 @@ async def keep_online(token: str, mode: str):
 
 
 def menu():
-    print("1) Sunucu Kopyalama")
-    print("2) Orbs Gorevleri")
-    print("3) Hesap Aktif")
-    print("4) Token Ekle")
-    print("5) Token Kaldir")
-    print("0) Cikis")
-    return input("\nSecim: ").strip()
+    print("╔══════════════════════════════╗")
+    print("║      FREE_TOOLS // v2.1      ║")
+    print("╠══════════════════════════════╣")
+    print("║ [1] Guild Clone & Wipe       ║")
+    print("║ [2] Orbs Quest Runner        ║")
+    print("║ [3] Presence Keep-Alive      ║")
+    print("║ [4] Add Token Node           ║")
+    print("║ [5] Remove Token Node        ║")
+    print("║ [0] Exit                     ║")
+    print("╚══════════════════════════════╝")
+    return input("root@termux:~# ").strip()
 
 
 def main():
@@ -500,6 +535,7 @@ def main():
     while True:
         c = menu()
         if c == "0":
+            print("[EXIT] Session terminated.")
             break
         elif c == "4":
             add_token()
@@ -509,38 +545,39 @@ def main():
             tok = pick_token()
             if tok:
                 try:
-                    s1 = int(input("1. Sunucu ID: ").strip())
-                    s2 = int(input("2. Sunucu ID (Yetkili): ").strip())
+                    s1 = int(input("Source Guild ID: ").strip())
+                    s2 = int(input("Target Guild ID: ").strip())
                     asyncio.run(run_copy(tok, s1, s2))
                 except ValueError:
-                    print("ID sadece rakam olmali.")
+                    print("[ERR ] ID must be numeric.")
                 except Exception as exc:
-                    print(f"Hata: {exc}")
+                    print(f"[ERR ] {exc}")
         elif c == "2":
             tok = pick_token()
             if tok:
                 try:
                     asyncio.run(run_orbs(tok))
                 except Exception as exc:
-                    print(f"Hata: {exc}")
+                    print(f"[ERR ] {exc}")
         elif c == "3":
             tok = pick_token()
             if tok:
-                m = input("1) Online  2) Idle  3) DND: ").strip()
+                m = input("[1] Online  [2] Idle  [3] DND: ").strip()
                 try:
                     asyncio.run(keep_online(tok, m))
                 except KeyboardInterrupt:
-                    print("\nDurduruldu.")
+                    print("\n[STOP] Presence daemon stopped.")
                 except Exception as exc:
-                    print(f"Hata: {exc}")
+                    print(f"[ERR ] {exc}")
         else:
-            print("Gecersiz secim.")
-            time.sleep(0.4)
+            print("[ERR ] Unknown command.")
+            time.sleep(0.35)
             continue
 
-        input("\nDevam icin Enter...")
+        input("\n[ENTER] Continue...")
         print()
 
 
 if __name__ == "__main__":
     main()
+                    
