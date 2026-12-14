@@ -351,6 +351,217 @@ async def copy_guild(client: discord.Client, src_id: int, dst_id: int):
                 )
                 print(f"  y {ch_name}")
             else:
+                await dst.create_text_channel(
+                    name=ch_name,
+                    category=parent,
+                    position=pos,
+                    reason="Sunucu kopyalama",
+                )
+                print(f"  # {ch_name}")
+        except Exception as exc:
+            print(f"  ! atlandi ({ch_name}): {exc}")
+
+        await delay(0.45, 0.95)
+
+    emojis = await get_emojis(src)
+    print(f"\nEmojiler ({len(emojis)}):")
+    for idx, em in enumerate(emojis, 1):
+        ename = clean_str(getattr(em, "name", None), f"emoji_{idx}", 32)
+        try:
+            raw_img = await em.read()
+            await dst.create_custom_emoji(
+                name=ename,
+                image=raw_img,
+                reason="Emoji kopyalama",
+            )
+            print(f"  + :{ename}:")
+        except Exception as exc:
+            print(f"  ! :{ename}: ({exc})")
+        await delay(0.55, 1.1)
+
+    print("\nTamamlandi.")
+
+
+async def run_copy(token: str, src_id: int, dst_id: int):
+    client = discord.Client()
+
+    @client.event
+    async def on_ready():
+        try:
+            await copy_guild(client, src_id, dst_id)
+        finally:
+            await client.close()
+
+    await client.start(token)
+
+
+async def run_orbs(token: str):
+    headers = discord_headers(token)
+    async with aiohttp.ClientSession(headers=headers) as session:
+        async with session.get(f"{DISCORD_API}/quests/@me") as r:
+            if r.status != 200:
+                body = await r.text()
+                print(f"Gorev listesi alinamadi (HTTP {r.status}): {body[:160]}")
+                return
+            data = await r.json()
+
+        quests = data.get("quests") if isinstance(data, dict) else data
+        if not isinstance(quests, list) or not quests:
+            print("Aktif gorev bulunamadi.")
+            return
+
+        for q in quests:
+            qid = q.get("id")
+            cfg = q.get("config") or {}
+            title = (
+                (cfg.get("messages") or {}).get("quest_name")
+                or (cfg.get("application") or {}).get("name")
+                or str(qid)
+            )
+            status = q.get("user_status") or {}
+            if status.get("completed_at"):
+                print(f"[tamam] {title}")
+                continue
+
+            print(f"\n[gorev] {title} ({qid})")
+            if not status.get("enrolled_at"):
+                async with session.post(f"{DISCORD_API}/quests/{qid}/enroll", json={}) as er:
+                    if er.status in (200, 201, 204):
+                        print("  kabul edildi")
+                    else:
+                        err_txt = await er.text()
+                        print(f"  kabul hatasi ({er.status}): {err_txt[:120]}")
+                        continue
+                await delay(0.9, 1.6)
+
+            tasks = ((cfg.get("task_config") or {}).get("tasks")) or {}
+            vid_task = None
+            for k in ("WATCH_VIDEO", "WATCH_VIDEO_ON_MOBILE"):
+                if k in tasks:
+                    vid_task = (k, tasks[k])
+                    break
+
+            if vid_task:
+                tkey, tcfg = vid_task
+                target_sec = int(tcfg.get("target", 60))
+                prog_map = status.get("progress") or {}
+                cur_sec = float(((prog_map.get(tkey) or {}).get("value")) or 0)
+                print(f"  video ilerleme: {int(cur_sec)}/{target_sec}s")
+                while cur_sec < target_sec:
+                    cur_sec = min(float(target_sec), cur_sec + random.uniform(7.0, 13.0))
+                    async with session.post(
+                        f"{DISCORD_API}/quests/{qid}/video-progress",
+                        json={"timestamp": round(cur_sec, 2)},
+                    ) as pr:
+                        if pr.status not in (200, 204):
+                            ptxt = await pr.text()
+                            print(f"  ilerleme yaniti ({pr.status}): {ptxt[:120]}")
+                            break
+                    print(f"  -> {int(cur_sec)}/{target_sec}s")
+                    await delay(3.2, 5.5)
+            else:
+                task_names = ", ".join(tasks.keys()) if tasks else "bilinmiyor"
+                print(f"  atlandi: gorev tipi ({task_names}) Termux uzerinden tamamlanamiyor.")
+
+
+async def keep_online(token: str, mode: str):
+    st_map = {"1": discord.Status.online, "2": discord.Status.idle, "3": discord.Status.dnd}
+    st = st_map.get(mode, discord.Status.online)
+    client = discord.Client(status=st)
+
+    @client.event
+    async def on_ready():
+        clear()
+        print(f"Aktif: {client.user}")
+        print(f"Durum: {st.name}")
+        print("Cikmak icin CTRL+C\n")
+
+    try:
+        await client.start(token)
+    except asyncio.CancelledError:
+        pass
+    finally:
+        if not client.is_closed():
+            await client.close()
+
+
+def menu():
+    print("1) Sunucu Kopyalama")
+    print("2) Orbs Gorevleri")
+    print("3) Hesap Aktif")
+    print("4) Token Ekle")
+    print("5) Token Kaldir")
+    print("0) Cikis")
+    return input("\nSecim: ").strip()
+
+
+def main():
+    splash()
+    while True:
+        c = menu()
+        if c == "0":
+            break
+        elif c == "4":
+            add_token()
+        elif c == "5":
+            remove_token()
+        elif c == "1":
+            tok = pick_token()
+            if tok:
+                try:
+                    s1 = int(input("1. Sunucu ID: ").strip())
+                    s2 = int(input("2. Sunucu ID (Yetkili): ").strip())
+                    asyncio.run(run_copy(tok, s1, s2))
+                except ValueError:
+                    print("ID sadece rakam olmali.")
+                except Exception as exc:
+                    print(f"Hata: {exc}")
+        elif c == "2":
+            tok = pick_token()
+            if tok:
+                try:
+                    asyncio.run(run_orbs(tok))
+                except Exception as exc:
+                    print(f"Hata: {exc}")
+        elif c == "3":
+            tok = pick_token()
+            if tok:
+                m = input("1) Online  2) Idle  3) DND: ").strip()
+                try:
+                    asyncio.run(keep_online(tok, m))
+                except KeyboardInterrupt:
+                    print("\nDurduruldu.")
+                except Exception as exc:
+                    print(f"Hata: {exc}")
+        else:
+            print("Gecersiz secim.")
+            time.sleep(0.4)
+            continue
+
+        input("\nDevam icin Enter...")
+        print()
+
+
+if __name__ == "__main__":
+    main()
+        category=parent,
+                    position=pos,
+                    topic=getattr(ch, "topic", None),
+                    nsfw=bool(getattr(ch, "nsfw", False)),
+                    slowmode_delay=getattr(ch, "slowmode_delay", 0) or 0,
+                    reason="Sunucu kopyalama",
+                )
+                print(f"  f {ch_name}")
+            elif isinstance(ch, discord.StageChannel) and hasattr(dst, "create_stage_channel"):
+                await dst.create_stage_channel(
+                    name=ch_name,
+                    category=parent,
+                    position=pos,
+                    topic=getattr(ch, "topic", None),
+                    reason="Sunucu kopyalama",
+                )
+                print(f"  y {ch_name}")
+            else:
                 await dst.create_text_channel(name=ch_name, category=parent, position=pos, reason="Sunucu kopyalama")
                 print(f"  # {ch_name}")
         except Exception as exc:
